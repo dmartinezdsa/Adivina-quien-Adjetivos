@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Adivina Quién AI - Clase de Español</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .card-disabled {
+            filter: grayscale(100%) brightness(50%);
+            opacity: 0.5;
+            cursor: default;
+        }
+        .character-card {
+            transition: all 0.3s ease;
+        }
+        .chat-container {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen font-sans">
+
+    <div id="app" class="max-w-5xl mx-auto p-4">
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-indigo-700 mb-2">¿Quién es quién? ✨ AI Edition</h1>
+            <p class="text-gray-600">¡Chatea con el personaje secreto o pide pistas inteligentes!</p>
+        </header>
+
+        <!-- Game Controls -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+            <div class="md:col-span-2 bg-white p-6 rounded-xl shadow-md">
+                <div class="flex flex-wrap gap-4 mb-4">
+                    <button onclick="resetGame()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-lg font-bold transition">
+                        Nueva Partida
+                    </button>
+                    <button onclick="getSmartHint()" id="hint-btn" class="bg-amber-500 hover:bg-amber-600 text-white px-6 py-2 rounded-lg font-bold transition">
+                        Pedir Pista ✨
+                    </button>
+                    <button onclick="toggleGuide()" class="border-2 border-indigo-600 text-indigo-600 hover:bg-indigo-50 px-6 py-2 rounded-lg font-bold transition">
+                        Guía
+                    </button>
+                </div>
+                <div id="game-status" class="text-lg font-medium text-gray-700 bg-indigo-50 p-3 rounded-lg min-h-[3rem]">
+                    Haz clic en los personajes para descartarlos.
+                </div>
+            </div>
+
+            <!-- Chat with AI Character -->
+            <div class="bg-white p-4 rounded-xl shadow-md flex flex-col h-[350px]">
+                <h3 class="font-bold text-indigo-800 mb-2 flex items-center">
+                    Habla con el secreto ✨
+                </h3>
+                <div id="chat-box" class="chat-container flex-grow border rounded p-2 mb-2 bg-gray-50 text-sm">
+                    <div class="text-gray-500 italic">Pregúntame algo: "¿Cómo eres?", "¿Eres alto?", "¿Eres rubio?"...</div>
+                </div>
+                <div class="flex gap-1">
+                    <input type="text" id="chat-input" placeholder="Escribe en español..." class="flex-grow border rounded px-2 py-1 text-sm focus:ring-2 focus:ring-indigo-300 outline-none">
+                    <button onclick="sendMessage()" class="bg-indigo-500 text-white px-3 py-1 rounded text-sm hover:bg-indigo-600">Enviar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Vocabulary Guide -->
+        <div id="vocab-guide" class="hidden bg-indigo-50 border-l-4 border-indigo-500 p-6 rounded-lg mb-6">
+            <h3 class="font-bold text-indigo-800 mb-3 text-xl">Vocabulario de la lección:</h3>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm">
+                <span class="bg-white p-2 rounded border">Alto / Bajo</span>
+                <span class="bg-white p-2 rounded border">Bonito / Guapo / Feo</span>
+                <span class="bg-white p-2 rounded border">Rubio / Moreno / Pelirrojo</span>
+                <span class="bg-white p-2 rounded border">Gracioso / Serio</span>
+                <span class="bg-white p-2 rounded border">Ambicioso / Perezoso</span>
+                <span class="bg-white p-2 rounded border">Honesto / Sincero</span>
+                <span class="bg-white p-2 rounded border">Tímido / Generoso</span>
+                <span class="bg-white p-2 rounded border">Flaco / Lindo / Bueno</span>
+            </div>
+        </div>
+
+        <!-- Character Grid -->
+        <div id="characters-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            <!-- Dynamically populated -->
+        </div>
+
+        <!-- Success Message Modal -->
+        <div id="win-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+            <div class="bg-white p-8 rounded-2xl max-w-sm w-full text-center shadow-2xl">
+                <div class="text-6xl mb-4">🎉</div>
+                <h2 class="text-2xl font-bold text-gray-800 mb-2">¡Correcto!</h2>
+                <p id="win-message" class="text-gray-600 mb-6"></p>
+                <button onclick="resetGame()" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-3 rounded-xl transition">
+                    Jugar otra vez
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const apiKey = ""; // La plataforma proporciona la clave
+        const characterPool = [
+            { id: 1, nombre: "Alejandro", traits: ["alto", "guapo", "moreno", "serio"], emoji: "👨🏽‍💼" },
+            { id: 2, nombre: "Beatriz", traits: ["bajo", "bonito", "rubio", "gracioso"], emoji: "👱🏻‍♀️" },
+            { id: 3, nombre: "Carlos", traits: ["feo", "pelirrojo", "perezoso", "bueno"], emoji: "👨🏼‍🦰" },
+            { id: 4, nombre: "Daniela", traits: ["alto", "lindo", "moreno", "ambicioso"], emoji: "👩🏾‍💼" },
+            { id: 5, nombre: "Enrique", traits: ["bajo", "flaco", "rubio", "tímido"], emoji: "👦🏼" },
+            { id: 6, nombre: "Fernanda", traits: ["guapo", "moreno", "honesto", "sincero"], emoji: "👩🏻" },
+            { id: 7, nombre: "Gabriel", traits: ["alto", "gracioso", "pelirrojo", "generoso"], emoji: "👨‍🦰" },
+            { id: 8, nombre: "Helena", traits: ["bajo", "bonito", "rubio", "serio"], emoji: "👩🏼" },
+            { id: 9, nombre: "Ignacio", traits: ["flaco", "feo", "moreno", "honesto"], emoji: "👨🏽" },
+            { id: 10, nombre: "Julia", traits: ["lindo", "pelirrojo", "ambicioso", "bueno"], emoji: "👩🏻‍🦰" },
+            { id: 11, nombre: "Kevin", traits: ["bajo", "perezoso", "rubio", "tímido"], emoji: "👱‍♂️" },
+            { id: 12, nombre: "Lucía", traits: ["alto", "guapo", "moreno", "generoso"], emoji: "👩🏽" },
+            { id: 13, nombre: "Mateo", traits: ["gracioso", "flaco", "pelirrojo", "sincero"], emoji: "🧒" },
+            { id: 14, nombre: "Natalia", traits: ["bonito", "moreno", "serio", "honesto"], emoji: "👩🏾" },
+            { id: 15, nombre: "Oscar", traits: ["alto", "feo", "rubio", "ambicioso"], emoji: "🧔🏼" }
+        ];
+
+        let targetCharacter = null;
+
+        // --- GEMINI API INTEGRATION ---
+        async function callGemini(prompt, systemPrompt = "") {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] }
+            };
+
+            for (let i = 0; i < 5; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    const data = await response.json();
+                    return data.candidates?.[0]?.content?.parts?.[0]?.text || "Error al obtener respuesta.";
+                } catch (e) {
+                    await new Promise(resolve => setTimeout(resolve, Math.pow(2, i) * 1000));
+                }
+            }
+            return "Lo siento, la IA no está disponible ahora.";
+        }
+
+        async function getSmartHint() {
+            const status = document.getElementById('game-status');
+            const btn = document.getElementById('hint-btn');
+            
+            btn.disabled = true;
+            status.innerHTML = "<span class='animate-pulse'>Pensando pista mágica... ✨</span>";
+
+            const systemPrompt = "Eres un profesor de español de nivel 1. Tu objetivo es dar una pista sobre un personaje secreto usando adjetivos sencillos. No digas el nombre del personaje.";
+            const prompt = `El personaje secreto es ${targetCharacter.nombre} y tiene estas características: ${targetCharacter.traits.join(', ')}. Escribe una frase corta en español de nivel principiante describiéndolo sin revelar su nombre. Ejemplo: 'Esta persona es muy alta y tiene el pelo rojo'.`;
+
+            const hint = await callGemini(prompt, systemPrompt);
+            status.innerText = "✨ " + hint;
+            btn.disabled = false;
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('chat-input');
+            const chatBox = document.getElementById('chat-box');
+            const text = input.value.trim();
+            if (!text) return;
+
+            // Add user bubble
+            chatBox.innerHTML += `<div class="mb-2 text-right"><span class="bg-indigo-100 px-2 py-1 rounded">Tú: ${text}</span></div>`;
+            input.value = "";
+            chatBox.scrollTop = chatBox.scrollHeight;
+
+            const systemPrompt = `Eres un personaje llamado ${targetCharacter.nombre}. Tus rasgos son: ${targetCharacter.traits.join(', ')}. Estás jugando a 'Adivina Quién'. Responde a las preguntas del estudiante en español muy sencillo (Nivel A1). Si te preguntan si eres de cierta forma, responde la verdad basándote en tus rasgos. Mantén tu personalidad: si eres perezoso, responde con desgana; si eres gracioso, sé divertido. Nunca digas tu nombre.`;
+            
+            const response = await callGemini(text, systemPrompt);
+            
+            chatBox.innerHTML += `<div class="mb-2"><span class="bg-gray-200 px-2 py-1 rounded">Secreto: ${response}</span></div>`;
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        // --- CORE GAME LOGIC ---
+        function initGame() {
+            const grid = document.getElementById('characters-grid');
+            const chatBox = document.getElementById('chat-box');
+            grid.innerHTML = '';
+            chatBox.innerHTML = '<div class="text-gray-500 italic">Pregúntame algo: "¿Cómo eres?", "¿Eres alto?", "¿Eres rubio?"...</div>';
+            
+            targetCharacter = characterPool[Math.floor(Math.random() * characterPool.length)];
+
+            characterPool.forEach(char => {
+                const card = document.createElement('div');
+                card.id = `char-${char.id}`;
+                card.className = "character-card bg-white p-4 rounded-xl shadow hover:shadow-lg cursor-pointer text-center border-2 border-transparent";
+                
+                card.innerHTML = `
+                    <div class="text-5xl mb-3">${char.emoji}</div>
+                    <h3 class="font-bold text-gray-800 text-lg">${char.nombre}</h3>
+                    <p class="text-[10px] text-gray-400 mt-2 uppercase">${char.traits.join(', ')}</p>
+                    <button onclick="guessCharacter(event, ${char.id})" class="mt-4 text-xs bg-indigo-100 text-indigo-700 px-2 py-1 rounded hover:bg-indigo-200">
+                        ¿Es este?
+                    </button>
+                `;
+                
+                card.onclick = (e) => {
+                    if (e.target.tagName !== 'BUTTON') {
+                        card.classList.toggle('card-disabled');
+                    }
+                };
+                grid.appendChild(card);
+            });
+            document.getElementById('game-status').innerText = "¡Partida nueva! Intenta adivinar quién soy.";
+        }
+
+        function guessCharacter(event, id) {
+            event.stopPropagation();
+            if (id === targetCharacter.id) {
+                const modal = document.getElementById('win-modal');
+                document.getElementById('win-message').innerText = `¡Exacto! Era ${targetCharacter.nombre}. Es ${targetCharacter.traits.join(', ')}.`;
+                modal.classList.remove('hidden');
+            } else {
+                const card = document.getElementById(`char-${id}`);
+                card.classList.add('card-disabled');
+                document.getElementById('game-status').innerText = "¡No! Sigue buscando.";
+            }
+        }
+
+        function toggleGuide() {
+            document.getElementById('vocab-guide').classList.toggle('hidden');
+        }
+
+        function resetGame() {
+            document.getElementById('win-modal').classList.add('hidden');
+            initGame();
+        }
+
+        // Handle Enter key for chat
+        document.getElementById('chat-input')?.addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') sendMessage();
+        });
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>
